@@ -40,11 +40,14 @@ const searchClear = $('#search-clear') as unknown as HTMLButtonElement
 const toggleAllBtn = $('#toggle-all-btn') as unknown as HTMLButtonElement
 const localBtn = $('#local-btn') as unknown as HTMLButtonElement
 const restoreBanner = $('#restore-banner') as unknown as HTMLElement
+const sidebarEl = $('#sidebar')
+const backdropEl = $('#sidebar-backdrop')
+const sidebarToggle = $('#sidebar-toggle') as unknown as HTMLButtonElement
 
 const DOC_ICON =
-  '<svg viewBox="0 0 16 16" width="20" height="20" fill="#8b949e"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z"/></svg>'
+  '<svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z"/></svg>'
 const FOLDER_ICON =
-  '<svg viewBox="0 0 16 16" width="20" height="20" fill="#54aeff"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"/></svg>'
+  '<svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"/></svg>'
 const CHEVRON_ICON =
   '<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 1.8 6.6 5l-3.4 3.2"/></svg>'
 const MORE_ICON =
@@ -114,11 +117,92 @@ function setSaveState(text: string): void {
   saveEl.textContent = text
 }
 
+/* ---------- 轻提示与确认弹层 ---------- */
+
+let toastEl: HTMLElement | null = null
+let toastTimer: number | undefined
+
+function showToast(message: string): void {
+  if (!toastEl) {
+    toastEl = document.createElement('div')
+    toastEl.className = 'toast'
+    toastEl.setAttribute('role', 'status')
+    document.body.append(toastEl)
+  }
+  toastEl.textContent = message
+  toastEl.classList.add('show')
+  window.clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => toastEl?.classList.remove('show'), 3200)
+}
+
+interface ConfirmOptions {
+  danger?: boolean
+  confirmText?: string
+  cancelText?: string
+}
+
+function confirmDialog(message: string, options: ConfirmOptions = {}): Promise<boolean> {
+  return new Promise((resolve) => {
+    const mask = document.createElement('div')
+    mask.className = 'dialog-mask'
+
+    const dialog = document.createElement('div')
+    dialog.className = 'dialog'
+    dialog.setAttribute('role', 'dialog')
+    dialog.setAttribute('aria-modal', 'true')
+
+    const text = document.createElement('div')
+    text.className = 'dialog-message'
+    text.textContent = message
+
+    const actions = document.createElement('div')
+    actions.className = 'dialog-actions'
+
+    const cancel = document.createElement('button')
+    cancel.type = 'button'
+    cancel.className = 'dialog-btn'
+    cancel.textContent = options.cancelText ?? '取消'
+
+    const ok = document.createElement('button')
+    ok.type = 'button'
+    ok.className = `dialog-btn ${options.danger ? 'danger' : 'primary'}`
+    ok.textContent = options.confirmText ?? '确定'
+
+    const finish = (value: boolean): void => {
+      document.removeEventListener('keydown', onKey)
+      mask.remove()
+      resolve(value)
+    }
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        finish(false)
+      }
+    }
+
+    cancel.addEventListener('click', () => finish(false))
+    ok.addEventListener('click', () => finish(true))
+    document.addEventListener('keydown', onKey)
+
+    actions.append(cancel, ok)
+    dialog.append(text, actions)
+    mask.append(dialog)
+    document.body.append(mask)
+    ok.focus()
+  })
+}
+
+function setSidebarOpen(open: boolean): void {
+  sidebarEl.classList.toggle('open', open)
+  backdropEl.classList.toggle('open', open)
+  sidebarToggle.setAttribute('aria-expanded', String(open))
+}
+
 function persistDoc(doc: DocNode): void {
   if (!fsRoot || !doc.path) return
   void fs.writeDoc(fsRoot, doc.path, doc.content ?? '').catch((error) => {
     console.error(error)
-    setSaveState('本地保存失败')
+    setSaveState('保存失败')
   })
 }
 
@@ -363,8 +447,10 @@ function updateTreeActions(): void {
   toggleAllBtn.disabled = !hasFolder(tree)
   toggleAllBtn.classList.toggle('collapsed', !anyExpanded)
   toggleAllBtn.title = anyExpanded ? '全部折叠' : '全部展开'
+  toggleAllBtn.setAttribute('aria-label', toggleAllBtn.title)
   localBtn.classList.toggle('connected', Boolean(fsRoot))
   localBtn.title = fsRoot ? `已连接：${fsName}（点击更换）` : '连接本地文件夹'
+  localBtn.setAttribute('aria-label', localBtn.title)
 }
 
 function setAllExpanded(expanded: boolean): void {
@@ -381,6 +467,58 @@ function setAllExpanded(expanded: boolean): void {
   renderTree()
 }
 
+function focusRow(id: string): void {
+  window.requestAnimationFrame(() => {
+    treeEl.querySelector<HTMLElement>(`.tree-row[data-id="${id}"]`)?.focus()
+  })
+}
+
+function moveRowFocus(row: HTMLElement, delta: number): void {
+  const rows = Array.from(treeEl.querySelectorAll<HTMLElement>('.tree-row'))
+  const index = rows.indexOf(row)
+  rows[index + delta]?.focus()
+}
+
+function toggleFolder(node: DocNode): void {
+  node.expanded = !node.expanded
+  saveTree(tree)
+  renderTree()
+  focusRow(node.id)
+}
+
+function onRowKeydown(event: KeyboardEvent, node: DocNode, row: HTMLElement): void {
+  // 只处理行本身获得焦点时的按键，避免重命名输入框等内部控件冒泡触发
+  if (event.target !== row) return
+  if (node.type === 'folder') {
+    if (event.key === 'ArrowRight' && !node.expanded) {
+      event.preventDefault()
+      node.expanded = true
+      saveTree(tree)
+      renderTree()
+      focusRow(node.id)
+      return
+    }
+    if (event.key === 'ArrowLeft' && node.expanded) {
+      event.preventDefault()
+      node.expanded = false
+      saveTree(tree)
+      renderTree()
+      focusRow(node.id)
+      return
+    }
+  }
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    if (node.type === 'folder') toggleFolder(node)
+    else selectDoc(node.id)
+    return
+  }
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    moveRowFocus(row, event.key === 'ArrowDown' ? 1 : -1)
+  }
+}
+
 function buildRow(node: DocNode, depth = 0): HTMLElement {
   const row = document.createElement('div')
   row.className = 'tree-row'
@@ -388,6 +526,12 @@ function buildRow(node: DocNode, depth = 0): HTMLElement {
   if (node.id === activeId) row.classList.add('active')
   row.dataset.id = node.id
   row.draggable = true
+  row.tabIndex = 0
+  row.setAttribute('role', 'treeitem')
+  row.setAttribute('aria-selected', String(node.id === activeId))
+  if (node.type === 'folder') {
+    row.setAttribute('aria-expanded', String(Boolean(node.expanded)))
+  }
 
   const icon = document.createElement('span')
   icon.className = `node-icon ${node.type}`
@@ -424,14 +568,10 @@ function buildRow(node: DocNode, depth = 0): HTMLElement {
   row.append(more)
 
   row.addEventListener('click', () => {
-    if (node.type === 'folder') {
-      node.expanded = !node.expanded
-      saveTree(tree)
-      renderTree()
-    } else {
-      selectDoc(node.id)
-    }
+    if (node.type === 'folder') toggleFolder(node)
+    else selectDoc(node.id)
   })
+  row.addEventListener('keydown', (event) => onRowKeydown(event, node, row))
 
   attachDragAndDrop(row, node)
   return row
@@ -506,6 +646,9 @@ function buildSearchRow(doc: DocNode, keyword: string, snippet: string): HTMLEle
   row.className = 'tree-row search-row'
   if (doc.id === activeId) row.classList.add('active')
   row.dataset.id = doc.id
+  row.tabIndex = 0
+  row.setAttribute('role', 'option')
+  row.setAttribute('aria-selected', String(doc.id === activeId))
 
   const icon = document.createElement('span')
   icon.className = 'node-icon doc'
@@ -531,6 +674,15 @@ function buildSearchRow(doc: DocNode, keyword: string, snippet: string): HTMLEle
 
   row.append(text)
   row.addEventListener('click', () => selectDoc(doc.id))
+  row.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      selectDoc(doc.id)
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      moveRowFocus(row, event.key === 'ArrowDown' ? 1 : -1)
+    }
+  })
   return row
 }
 
@@ -576,8 +728,10 @@ function renderTree(): void {
   treeEl.innerHTML = ''
   const keyword = query.trim().toLowerCase()
   if (keyword) {
+    treeEl.setAttribute('role', 'listbox')
     renderSearchResults(keyword)
   } else {
+    treeEl.setAttribute('role', 'tree')
     for (const node of tree) treeEl.append(renderTreeNode(node))
   }
   updateTreeActions()
@@ -683,7 +837,7 @@ function startRename(node: DocNode): void {
           clearImageCache()
           title = newPath
         } catch (error) {
-          alert(`重命名失败：${String(error)}`)
+          showToast(`重命名失败：${String(error)}`)
           renderTree()
           return
         }
@@ -711,14 +865,18 @@ function startRename(node: DocNode): void {
 async function deleteNode(node: DocNode): Promise<void> {
   const hasChildren = node.type === 'folder' && (node.children?.length ?? 0) > 0
   const suffix = hasChildren ? '及其中的所有内容' : ''
-  if (!confirm(`确定删除「${node.title || '无标题文档'}」${suffix}？`)) return
+  const confirmed = await confirmDialog(
+    `确定删除「${node.title || '无标题文档'}」${suffix}？`,
+    { danger: true, confirmText: '删除' },
+  )
+  if (!confirmed) return
 
   if (fsRoot && node.path && node.path !== '') {
     try {
       await fs.deletePath(fsRoot, node.path, node.type)
       clearImageCache()
     } catch (error) {
-      alert(`删除失败：${String(error)}`)
+      showToast(`删除失败：${String(error)}`)
       return
     }
   }
@@ -802,7 +960,7 @@ async function moveNode(id: string, targetId: string, pos: DropPos): Promise<voi
         moving.path = await fs.moveDocFile(fsRoot, oldPath, targetDir)
         clearImageCache()
       } catch (error) {
-        alert(`移动文件失败：${String(error)}`)
+        showToast(`移动文件失败：${String(error)}`)
         await reloadFromFs()
         return
       }
@@ -896,7 +1054,7 @@ treeEl.addEventListener('drop', async (event) => {
       moving.path = await fs.moveDocFile(fsRoot, moving.path, '')
       clearImageCache()
     } catch (error) {
-      alert(`移动文件失败：${String(error)}`)
+      showToast(`移动文件失败：${String(error)}`)
       await reloadFromFs()
       return
     }
@@ -944,6 +1102,7 @@ function selectDoc(id: string): void {
   saveTree(tree)
   renderTree()
   setSaveState('已保存')
+  if (window.innerWidth <= 768) setSidebarOpen(false)
 }
 
 function insertNode(nodes: DocNode[], parentId: string | undefined, node: DocNode): void {
@@ -977,7 +1136,7 @@ async function createDoc(parentId?: string): Promise<void> {
         path: created.path,
       }
     } catch (error) {
-      alert(`新建文档失败：${String(error)}`)
+      showToast(`新建文档失败：${String(error)}`)
       return
     }
   } else {
@@ -991,6 +1150,7 @@ async function createDoc(parentId?: string): Promise<void> {
   if (query) clearSearchState()
   saveTree(tree)
   renderAll()
+  if (window.innerWidth <= 768) setSidebarOpen(false)
 }
 
 async function createFolder(): Promise<void> {
@@ -1000,7 +1160,7 @@ async function createFolder(): Promise<void> {
     try {
       path = await fs.createFolderDir(fsRoot, '新建文件夹')
     } catch (error) {
-      alert(`新建文件夹失败：${String(error)}`)
+      showToast(`新建文件夹失败：${String(error)}`)
       return
     }
   }
@@ -1065,7 +1225,7 @@ async function reloadFromFs(silent = false): Promise<boolean> {
     updateTreeActions()
     return true
   } catch (error) {
-    if (!silent) alert(`读取本地文件夹失败：${String(error)}`)
+    if (!silent) showToast(`读取本地文件夹失败：${String(error)}`)
     return false
   }
 }
@@ -1173,14 +1333,14 @@ async function connectLocalFolder(): Promise<void> {
         }
       ).showDirectoryPicker
       if (typeof picker !== 'function') {
-        alert('当前浏览器不支持本地文件夹，请使用 Chrome 或 Edge')
+        showToast('当前浏览器不支持本地文件夹，请使用 Chrome 或 Edge')
         return
       }
       handle = await picker.call(window, { mode: 'readwrite' })
     }
     if (!handle) return
     if (!(await fs.ensurePermission(handle, true))) {
-      alert('没有获得文件夹读写权限')
+      showToast('没有获得文件夹读写权限')
       return
     }
     try {
@@ -1190,11 +1350,11 @@ async function connectLocalFolder(): Promise<void> {
       setSaveState('已连接本地文件夹')
     } catch (error) {
       await fs.clearWorkspaceRecord()
-      alert(`连接本地文件夹失败：${String(error)}`)
+      showToast(`连接本地文件夹失败：${String(error)}`)
     }
   } catch (error) {
     if ((error as DOMException)?.name === 'AbortError') return
-    alert(`连接本地文件夹失败：${String(error)}`)
+    showToast(`连接本地文件夹失败：${String(error)}`)
   }
 }
 
@@ -1264,13 +1424,20 @@ document.addEventListener(
   true,
 )
 
-window.addEventListener('resize', closeMenu)
+window.addEventListener('resize', () => {
+  closeMenu()
+  if (window.innerWidth > 768) setSidebarOpen(false)
+})
 window.addEventListener('scroll', closeMenu, true)
 
 const newMenuBtn = $('#new-menu-btn')
 newMenuBtn.addEventListener('click', () => openCreateMenu(newMenuBtn))
 toggleAllBtn.addEventListener('click', () => setAllExpanded(!hasExpanded(tree)))
 localBtn.addEventListener('click', () => void connectLocalFolder())
+sidebarToggle.addEventListener('click', () =>
+  setSidebarOpen(!sidebarEl.classList.contains('open')),
+)
+backdropEl.addEventListener('click', () => setSidebarOpen(false))
 
 $('#export-btn').addEventListener('click', () => {
   const doc = findDoc(tree, activeId)
@@ -1286,6 +1453,10 @@ $('#export-btn').addEventListener('click', () => {
 })
 
 window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && sidebarEl.classList.contains('open')) {
+    setSidebarOpen(false)
+    return
+  }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
     searchInput.focus()
